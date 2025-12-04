@@ -9,20 +9,19 @@ class CustomerController extends Controller
 {
     public function index()
     {
-        // Load customers with ALL their sales transactions
+        // Load customers with all sales
         $customers = Customer::with('sales')->get();
         return view('customers.index', compact('customers'));
     }
 
     public function show($id)
     {
-        // Load customer with all necessary relationships
         $customer = Customer::with([
             'sales' => function($query) {
                 $query->orderBy('transaction_date', 'desc');
             },
-            'sales.details.product',  // Load transaction details and their products
-            'sales.user'              // Load the user (cashier) for each transaction
+            'sales.details.product',
+            'sales.user'
         ])->findOrFail($id);
         
         return view('customers.show', compact('customer'));
@@ -62,10 +61,44 @@ class CustomerController extends Controller
         return redirect()->route('customers.index')->with('success', 'Customer updated successfully.');
     }
 
+    // ============================
+    // SOFT DELETE (Archive)
+    // ============================
     public function destroy($id)
     {
         $customer = Customer::findOrFail($id);
-        $customer->delete();
-        return redirect()->route('customers.index')->with('success', 'Customer deleted successfully.');
+        $customer->delete(); // soft delete
+        return redirect()->route('customers.index')->with('success', 'Customer archived successfully.');
+    }
+
+    // ============================
+    // ARCHIVE PAGE
+    // ============================
+    public function archive()
+    {
+        $customers = Customer::onlyTrashed()->get();
+        return view('customers.archive', compact('customers'));
+    }
+
+    // ============================
+    // RESTORE CUSTOMER
+    // ============================
+    public function restore($id)
+    {
+        $customer = Customer::withTrashed()->findOrFail($id);
+        $customer->restore();
+
+        return redirect()->route('archive.customers')->with('success', 'Customer restored successfully.');
+    }
+
+    // ============================
+    // PERMANENT DELETE
+    // ============================
+    public function forceDelete($id)
+    {
+        $customer = Customer::withTrashed()->findOrFail($id);
+        $customer->forceDelete();
+
+        return redirect()->route('archive.customers')->with('success', 'Customer permanently deleted.');
     }
 }

@@ -8,6 +8,8 @@ use App\Models\TransactionDetail;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\User;
+use Carbon\Carbon;
+use PDF; // Add this for PDF export (if using barryvdh/laravel-dompdf)
 
 class SalesTransactionController extends Controller
 {
@@ -224,5 +226,266 @@ class SalesTransactionController extends Controller
         ];
         
         return response()->json($response);
+    }
+
+    // ============================================
+    // UPGRADED SALES REPORT & ANALYTICS
+    // ============================================
+
+    /**
+     * Display comprehensive sales report with filters and analytics
+     */
+    public function report(Request $request)
+    {
+        // Base query
+        $query = SalesTransaction::with(['customer', 'user', 'details.product'])
+            ->whereHas('customer')
+            ->whereHas('user');
+
+        // Apply filters
+        if ($request->filled('start_date')) {
+            $query->whereDate('transaction_date', '>=', $request->start_date);
+        }
+
+        if ($request->filled('end_date')) {
+            $query->whereDate('transaction_date', '<=', $request->end_date);
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        if ($request->filled('payment_method')) {
+            $query->where('payment_method', $request->payment_method);
+        }
+
+        if ($request->filled('customer_id')) {
+            $query->where('Customer_ID', $request->customer_id);
+        }
+
+        // Get filtered sales with pagination
+        $sales = $query->orderBy('transaction_date', 'DESC')->paginate(15);
+
+        // Calculate Total Sales (all time)
+        $totalSales = SalesTransaction::whereHas('customer')
+            ->whereHas('user')
+            ->sum('total_amount');
+
+        // Calculate Today's Sales
+        $todaySales = SalesTransaction::whereHas('customer')
+            ->whereHas('user')
+            ->whereDate('transaction_date', today())
+            ->sum('total_amount');
+
+        // Calculate This Week's Sales
+        $weeklySales = SalesTransaction::whereHas('customer')
+            ->whereHas('user')
+            ->whereBetween('transaction_date', [
+                Carbon::now()->startOfWeek(),
+                Carbon::now()->endOfWeek()
+            ])
+            ->sum('total_amount');
+
+        // Calculate This Month's Sales
+        $monthlySales = SalesTransaction::whereHas('customer')
+            ->whereHas('user')
+            ->whereMonth('transaction_date', now()->month)
+            ->whereYear('transaction_date', now()->year)
+            ->sum('total_amount');
+
+        // Calculate This Year's Sales
+        $yearlySales = SalesTransaction::whereHas('customer')
+            ->whereHas('user')
+            ->whereYear('transaction_date', now()->year)
+            ->sum('total_amount');
+
+        // Additional Analytics
+        $analytics = [
+            // Transaction counts
+            'total_transactions' => SalesTransaction::whereHas('customer')->whereHas('user')->count(),
+            'today_transactions' => SalesTransaction::whereHas('customer')->whereHas('user')
+                ->whereDate('transaction_date', today())->count(),
+            'pending_transactions' => SalesTransaction::whereHas('customer')->whereHas('user')
+                ->where('status', 'pending')->count(),
+            'paid_transactions' => SalesTransaction::whereHas('customer')->whereHas('user')
+                ->where('status', 'paid')->count(),
+            
+            // Payment method breakdown
+            'cash_total' => SalesTransaction::whereHas('customer')->whereHas('user')
+                ->where('payment_method', 'Cash')->sum('total_amount'),
+            'gcash_total' => SalesTransaction::whereHas('customer')->whereHas('user')
+                ->where('payment_method', 'GCash')->sum('total_amount'),
+            
+            // Average transaction value
+            'avg_transaction_value' => SalesTransaction::whereHas('customer')->whereHas('user')
+                ->avg('total_amount'),
+            
+            // Top customer
+            'top_customer' => SalesTransaction::select('Customer_ID')
+                ->selectRaw('SUM(total_amount) as total_spent')
+                ->whereHas('customer')
+                ->whereHas('user')
+                ->groupBy('Customer_ID')
+                ->orderByDesc('total_spent')
+                ->with('customer')
+                ->first(),
+            
+            // Recent growth (compare this month vs last month)
+            'last_month_sales' => SalesTransaction::whereHas('customer')->whereHas('user')
+                ->whereMonth('transaction_date', now()->subMonth()->month)
+                ->whereYear('transaction_date', now()->subMonth()->year)
+                ->sum('total_amount'),
+        ];
+
+        // Calculate growth percentage
+        if ($analytics['last_month_sales'] > 0) {
+            $analytics['growth_percentage'] = (($monthlySales - $analytics['last_month_sales']) / $analytics['last_month_sales']) * 100;
+        } else {
+            $analytics['growth_percentage'] = $monthlySales > 0 ? 100 : 0;
+        }
+
+        // Top 5 Products Sold
+        $topProducts = TransactionDetail::select('Product_ID')
+            ->selectRaw('SUM(Quantity) as total_quantity')
+            ->selectRaw('SUM(Quantity * unit_price) as total_revenue')
+            ->groupBy('Product_ID')
+            ->orderByDesc('total_revenue')
+            ->with('product')
+            ->limit(5)
+            ->get();
+
+        // Get customers for filter dropdown
+        $customers = Customer::orderBy('Customer_Name')->get();
+
+        // Sales trend data for chart (last 7 days)
+        $salesTrend = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $date = Carbon::now()->subDays($i);
+            $salesTrend[] = [
+                'date' => $date->format('M d'),
+                'amount' => SalesTransaction::whereHas('customer')->whereHas('user')
+                    ->whereDate('transaction_date', $date)
+                    ->sum('total_amount')
+            ];
+        }
+
+        return view('sales.report', compact(
+            'sales', 
+            'totalSales', 
+            'todaySales', 
+            'weeklySales',
+            'monthlySales',
+            'yearlySales',
+            'analytics',
+            'topProducts',
+            'customers',
+            'salesTrend'
+        ));
+    }
+
+    /**
+     * Export sales report as PDF with enhanced formatting
+     */
+    public function export(Request $request)
+    {
+        $request->validate([
+            'start_date' => 'required|date',
+            'end_date' => 'required|date|after_or_equal:start_date',
+        ]);
+
+        $sales = SalesTransaction::with(['customer', 'user', 'details.product'])
+            ->whereHas('customer')
+            ->whereHas('user')
+            ->whereBetween('transaction_date', [$request->start_date, $request->end_date])
+            ->orderBy('transaction_date', 'DESC')
+            ->get();
+
+        // Calculate comprehensive summary
+        $summary = [
+            'total_sales' => $sales->sum('total_amount'),
+            'total_transactions' => $sales->count(),
+            'paid_amount' => $sales->where('status', 'paid')->sum('total_amount'),
+            'pending_amount' => $sales->where('status', 'pending')->sum('total_amount'),
+            'cash_sales' => $sales->where('payment_method', 'Cash')->sum('total_amount'),
+            'gcash_sales' => $sales->where('payment_method', 'GCash')->sum('total_amount'),
+            'avg_transaction' => $sales->avg('total_amount'),
+            'paid_count' => $sales->where('status', 'paid')->count(),
+            'pending_count' => $sales->where('status', 'pending')->count(),
+        ];
+
+        // Top products in this period
+        $productSales = [];
+        foreach ($sales as $sale) {
+            foreach ($sale->details as $detail) {
+                $productName = $detail->product->Product_Name ?? 'Unknown';
+                if (!isset($productSales[$productName])) {
+                    $productSales[$productName] = [
+                        'quantity' => 0,
+                        'revenue' => 0
+                    ];
+                }
+                $productSales[$productName]['quantity'] += $detail->Quantity;
+                $productSales[$productName]['revenue'] += $detail->Quantity * $detail->unit_price;
+            }
+        }
+
+        // Sort by revenue
+        arsort($productSales);
+        $topProducts = array_slice($productSales, 0, 5, true);
+
+        $pdf = PDF::loadView('sales.report_pdf', compact('sales', 'summary', 'topProducts', 'request'));
+
+        return $pdf->download('sales_report_' . $request->start_date . '_to_' . $request->end_date . '.pdf');
+    }
+
+    /**
+     * Get sales data for AJAX chart rendering
+     */
+    public function getSalesData(Request $request)
+    {
+        $period = $request->input('period', 'week'); // week, month, year
+
+        $data = [];
+
+        switch ($period) {
+            case 'week':
+                for ($i = 6; $i >= 0; $i--) {
+                    $date = Carbon::now()->subDays($i);
+                    $data[] = [
+                        'label' => $date->format('D'),
+                        'value' => SalesTransaction::whereHas('customer')->whereHas('user')
+                            ->whereDate('transaction_date', $date)
+                            ->sum('total_amount')
+                    ];
+                }
+                break;
+
+            case 'month':
+                for ($i = 29; $i >= 0; $i--) {
+                    $date = Carbon::now()->subDays($i);
+                    $data[] = [
+                        'label' => $date->format('M d'),
+                        'value' => SalesTransaction::whereHas('customer')->whereHas('user')
+                            ->whereDate('transaction_date', $date)
+                            ->sum('total_amount')
+                    ];
+                }
+                break;
+
+            case 'year':
+                for ($i = 11; $i >= 0; $i--) {
+                    $date = Carbon::now()->subMonths($i);
+                    $data[] = [
+                        'label' => $date->format('M'),
+                        'value' => SalesTransaction::whereHas('customer')->whereHas('user')
+                            ->whereMonth('transaction_date', $date->month)
+                            ->whereYear('transaction_date', $date->year)
+                            ->sum('total_amount')
+                    ];
+                }
+                break;
+        }
+
+        return response()->json($data);
     }
 }

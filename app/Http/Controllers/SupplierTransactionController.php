@@ -21,6 +21,7 @@ class SupplierTransactionController extends Controller
                 return [
                     'Product_ID' => $product->Product_ID,
                     'name' => $product->Product_Name,
+                    'unit_weight' => $product->unit_weight ?? 0,
                 ];
             });
         }
@@ -55,21 +56,42 @@ class SupplierTransactionController extends Controller
             'status' => 'required|in:pending,completed,cancelled',
         ]);
 
-        // Calculate total_cost from manual price input
-        $total_cost = ($request->quantity_units + $request->quantity_kilos) * $request->supplier_price;
+        // Check if there's already a PAID transaction with the same supplier and product
+        $existingPaidTransaction = SupplierTransaction::where('Supplier_ID', $request->Supplier_ID)
+            ->where('Product_ID', $request->Product_ID)
+            ->where('status', 'paid')
+            ->exists();
+
+        if ($existingPaidTransaction) {
+            return redirect()->back()
+                ->withInput()
+                ->withErrors([
+                    'Product_ID' => 'This supplier already has a paid transaction for this product. Please wait until they supply more stock or choose a different product.'
+                ]);
+        }
+
+        
+
+        // Get product to access unit_weight
+        $product = Product::findOrFail($request->Product_ID);
+        $unitWeight = $product->unit_weight ?? 0;
+
+        // Calculate total kilos: quantity_kilos + (quantity_units * unit_weight)
+        $totalKilos = $request->quantity_kilos + ($request->quantity_units * $unitWeight);
+        
+        // Calculate total_cost: total_kilos * supplier_price
+        $total_cost = $totalKilos * $request->supplier_price;
 
         $transaction = SupplierTransaction::create([
             'Supplier_ID' => $request->Supplier_ID,
             'Product_ID' => $request->Product_ID,
+            'supplier_price' => $request->supplier_price,
             'quantity_units' => $request->quantity_units,
             'quantity_kilos' => $request->quantity_kilos,
             'supply_date' => $request->supply_date,
             'total_cost' => $total_cost,
             'status' => $request->status,
         ]);
-
-        // REMOVED: Automatic stock-in creation when status is completed
-        // Just save the transaction, don't create stock-in or update inventory yet
         
         if ($request->status === 'completed') {
             return redirect()->route('supplier.transactions')
@@ -89,6 +111,8 @@ class SupplierTransactionController extends Controller
         );
     }
 
+    
+
     public function update(Request $request, SupplierTransaction $supplier_transaction)
     {
         $request->validate([
@@ -101,8 +125,35 @@ class SupplierTransactionController extends Controller
             'status' => 'required|in:pending,completed,cancelled,paid',
         ]);
 
-        // Calculate total_cost from manual price input
-        $total_cost = ($request->quantity_units + $request->quantity_kilos) * $request->supplier_price;
+        // Check if trying to create duplicate paid transaction
+        // (Only check if supplier or product is being changed)
+        if ($request->Supplier_ID != $supplier_transaction->Supplier_ID || 
+            $request->Product_ID != $supplier_transaction->Product_ID) {
+            
+            $existingPaidTransaction = SupplierTransaction::where('Supplier_ID', $request->Supplier_ID)
+                ->where('Product_ID', $request->Product_ID)
+                ->where('status', 'paid')
+                ->where('Supply_transac_ID', '!=', $supplier_transaction->Supply_transac_ID)
+                ->exists();
+
+            if ($existingPaidTransaction) {
+                return redirect()->back()
+                    ->withInput()
+                    ->withErrors([
+                        'Product_ID' => 'This supplier already has a paid transaction for this product. Cannot change to this combination.'
+                    ]);
+            }
+        }
+
+        // Get product to access unit_weight
+        $product = Product::findOrFail($request->Product_ID);
+        $unitWeight = $product->unit_weight ?? 0;
+
+        // Calculate total kilos: quantity_kilos + (quantity_units * unit_weight)
+        $totalKilos = $request->quantity_kilos + ($request->quantity_units * $unitWeight);
+        
+        // Calculate total_cost: total_kilos * supplier_price
+        $total_cost = $totalKilos * $request->supplier_price;
 
         // Get old status before update
         $oldStatus = $supplier_transaction->status;
@@ -110,15 +161,13 @@ class SupplierTransactionController extends Controller
         $supplier_transaction->update([
             'Supplier_ID' => $request->Supplier_ID,
             'Product_ID' => $request->Product_ID,
+            'supplier_price' => $request->supplier_price,
             'quantity_units' => $request->quantity_units,
             'quantity_kilos' => $request->quantity_kilos,
             'supply_date' => $request->supply_date,
             'total_cost' => $total_cost,
             'status' => $request->status,
         ]);
-
-        // REMOVED: Automatic stock-in creation when changing to completed
-        // Just update the transaction, don't create stock-in or update inventory
         
         if ($oldStatus !== 'completed' && $request->status === 'completed') {
             return redirect()->route('supplier.transactions')
@@ -131,6 +180,12 @@ class SupplierTransactionController extends Controller
 
     public function destroy(SupplierTransaction $supplier_transaction)
     {
+        // Prevent deletion of paid transactions
+        if ($supplier_transaction->status === 'paid') {
+            return redirect()->back()
+                ->with('error', 'Cannot delete a paid transaction. Please cancel it first if needed.');
+        }
+
         $supplier_transaction->delete();
 
         return redirect()->route('supplier.transactions')
@@ -143,12 +198,24 @@ class SupplierTransactionController extends Controller
             return redirect()->back()->with('error', 'Only pending transactions can be paid.');
         }
 
+        // Check if there's already another PAID transaction with same supplier and product
+        $existingPaidTransaction = SupplierTransaction::where('Supplier_ID', $supplier_transaction->Supplier_ID)
+            ->where('Product_ID', $supplier_transaction->Product_ID)
+            ->where('status', 'paid')
+            ->where('Supply_transac_ID', '!=', $supplier_transaction->Supply_transac_ID)
+            ->exists();
+
+        if ($existingPaidTransaction) {
+            return redirect()->back()
+                ->with('error', 'There is already a paid transaction for this supplier and product combination. Cannot mark as paid.');
+        }
+
         $supplier_transaction->update([
             'status' => 'paid'
         ]);
 
         return redirect()->route('supplier.transactions')
-            ->with('success', 'Transaction marked as paid.');
+            ->with('success', 'Transaction marked as paid. This supplier cannot create another transaction for this product until new stock is supplied.');
     }
 
     public function printReceipt(SupplierTransaction $supplier_transaction)
@@ -159,4 +226,5 @@ class SupplierTransactionController extends Controller
             'transaction' => $supplier_transaction
         ]);
     }
+    
 }

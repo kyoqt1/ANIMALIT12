@@ -1,101 +1,135 @@
 @extends('layouts.app')
 
 @section('content')
-<h1 class="text-3xl font-bold mb-6 text-green-700">Customers</h1>
+<div class="space-y-6">
 
-<a href="{{ route('customers.create') }}" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 mb-4 inline-block">Add Customer</a>
-
-@if(session('success'))
-<div class="bg-green-100 text-green-700 p-2 rounded mb-4">
-    {{ session('success') }}
+    <!-- Page Header -->
+<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <h1 class="text-3xl font-extrabold text-green-700">Customers</h1>
+    <div class="flex gap-3">
+        <a href="{{ route('customers.create') }}" 
+           class="bg-green-600 hover:bg-green-700 text-white px-5 py-2 rounded-lg font-semibold shadow-md transition transform hover:scale-105">
+            + Add Customer
+        </a>
+    </div>
 </div>
-@endif
 
-<div class="bg-white rounded shadow overflow-hidden">
-    <table class="min-w-full">
-        <thead>
-            <tr class="bg-green-700 text-white">
-                <th class="py-3 px-4 text-left">Customer Name</th>
-                <th class="py-3 px-4 text-left">Contact Number</th>
-                <th class="py-3 px-4 text-left">Receipt</th>
-                <th class="py-3 px-4 text-left">Total</th>
-                <th class="py-3 px-4 text-left">Status</th>
-                <th class="py-3 px-4 text-left">Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($customers as $customer)
-                @if($customer->sales && $customer->sales->count() > 0)
-                    @foreach($customer->sales as $sale)
-                        <tr class="border-t hover:bg-gray-50">
-                            <td class="py-3 px-4">{{ $customer->Customer_Name }}</td>
-                            <td class="py-3 px-4">{{ $customer->Contact_Number }}</td>
-                            <td class="py-3 px-4">{{ $sale->receipt_number }}</td>
-                            <td class="py-3 px-4">₱{{ number_format($sale->total_amount, 2) }}</td>
-                            <td class="py-3 px-4">
-                                <span class="{{ $sale->status == 'paid' ? 'text-green-600' : 'text-yellow-600' }} font-semibold">
-                                    {{ ucfirst($sale->status) }}
-                                </span>
-                            </td>
-                            <td class="py-3 px-4">
-                                <div class="flex gap-2">
-                                    <a href="{{ route('customers.show', $customer->Customer_ID) }}" class="bg-blue-500 text-white p-2 rounded hover:bg-blue-600" title="View">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+
+    <!-- Success Message -->
+    @if(session('success'))
+    <div class="bg-green-100 border-l-4 border-green-500 text-green-700 p-4 rounded shadow-md animate-fade">
+        {{ session('success') }}
+    </div>
+    @endif
+
+    <!-- Customers Table -->
+    <div class="overflow-x-auto bg-white rounded-2xl shadow-lg">
+        <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-green-700 text-white rounded-t-xl">
+                <tr>
+                    <th class="py-3 px-4 text-left text-sm font-semibold">Customer Name</th>
+                    <th class="py-3 px-4 text-left text-sm font-semibold">Contact Number</th>
+                    <th class="py-3 px-4 text-left text-sm font-semibold">Receipt</th>
+                    <th class="py-3 px-4 text-left text-sm font-semibold">Total</th>
+                    <th class="py-3 px-4 text-left text-sm font-semibold">Status</th>
+                    <th class="py-3 px-4 text-left text-sm font-semibold">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200 bg-white">
+                @foreach($customers as $customer)
+                    @if($customer->sales && $customer->sales->count() > 0)
+                        @foreach($customer->sales as $sale)
+                            <tr class="hover:bg-green-50 transition">
+                                <td class="py-3 px-4 text-sm text-gray-800">{{ $customer->Customer_Name }}</td>
+                                <td class="py-3 px-4 text-sm text-gray-700">{{ $customer->Contact_Number }}</td>
+                                <td class="py-3 px-4 text-sm text-gray-700">{{ $sale->receipt_number }}</td>
+                                <td class="py-3 px-4 text-sm font-semibold text-gray-800">₱{{ number_format($sale->total_amount, 2) }}</td>
+                                <td class="py-3 px-4">
+                                    <span class="px-3 py-1 rounded-full text-xs font-semibold {{ $sale->status == 'paid' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700' }}">
+                                        {{ ucfirst($sale->status) }}
+                                    </span>
+                                </td>
+                                <td class="py-3 px-4 flex gap-3">
+                                    <!-- View Button -->
+                                    <a href="{{ route('customers.show', $customer->Customer_ID) }}" 
+                                       class="text-blue-600 hover:text-blue-700 transition transform hover:scale-110"
+                                       title="View">
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                         </svg>
                                     </a>
-                                    <a href="{{ route('customers.edit', $customer->Customer_ID) }}" class="bg-yellow-500 text-white p-2 rounded hover:bg-yellow-600" title="Edit">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+
+                                    <!-- Edit Button -->
+                                    <a href="{{ route('customers.edit', $customer->Customer_ID) }}" 
+                                       class="text-yellow-600 hover:text-yellow-700 transition transform hover:scale-110"
+                                       title="Edit">
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 3.487a2.25 2.25 0 113.182 3.183L7.5 19.215 3 21l1.784-4.5 12.078-13.013z" />
                                         </svg>
                                     </a>
-                                    <form action="{{ route('customers.destroy', $customer->Customer_ID) }}" method="POST" class="inline">
+
+                                    <!-- Archive Button (Soft Delete) -->
+                                    <form action="{{ route('customers.destroy', $customer->Customer_ID) }}" method="POST"
+                                          onsubmit="return confirm('Are you sure you want to archive this customer? You can restore it later from the archive.')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="bg-red-600 text-white p-2 rounded hover:bg-red-700" onclick="return confirm('Are you sure?')" title="Delete">
-                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                        <button type="submit"
+                                                class="text-orange-600 hover:text-orange-700 transition transform hover:scale-110"
+                                                title="Archive">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m8.25 3v6.75m0 0l-3-3m3 3l3-3M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
                                             </svg>
                                         </button>
                                     </form>
-                                </div>
-                            </td>
-                        </tr>
-                    @endforeach
-                @else
-                    <tr class="border-t hover:bg-gray-50">
-                        <td class="py-3 px-4">{{ $customer->Customer_Name }}</td>
-                        <td class="py-3 px-4">{{ $customer->Contact_Number }}</td>
-                        <td class="py-3 px-4 text-gray-400 italic" colspan="3">No purchases yet</td>
-                        <td class="py-3 px-4">
-                            <div class="flex gap-2">
-                                <a href="{{ route('customers.show', $customer->Customer_ID) }}" class="bg-blue-500 text-white p-2 rounded hover:bg-blue-600" title="View">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                </td>
+                            </tr>
+                        @endforeach
+                    @else
+                        <tr class="hover:bg-green-50 transition">
+                            <td class="py-3 px-4 text-sm text-gray-800">{{ $customer->Customer_Name }}</td>
+                            <td class="py-3 px-4 text-sm text-gray-700">{{ $customer->Contact_Number }}</td>
+                            <td class="py-3 px-4 text-sm text-gray-400 italic" colspan="3">No purchases yet</td>
+                            <td class="py-3 px-4 flex gap-3">
+                                <!-- View Button -->
+                                <a href="{{ route('customers.show', $customer->Customer_ID) }}" 
+                                   class="text-blue-600 hover:text-blue-700 transition transform hover:scale-110"
+                                   title="View">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                     </svg>
                                 </a>
-                                <a href="{{ route('customers.edit', $customer->Customer_ID) }}" class="bg-yellow-500 text-white p-2 rounded hover:bg-yellow-600" title="Edit">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+
+                                <!-- Edit Button -->
+                                <a href="{{ route('customers.edit', $customer->Customer_ID) }}" 
+                                   class="text-yellow-600 hover:text-yellow-700 transition transform hover:scale-110"
+                                   title="Edit">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 3.487a2.25 2.25 0 113.182 3.183L7.5 19.215 3 21l1.784-4.5 12.078-13.013z" />
                                     </svg>
                                 </a>
-                                <form action="{{ route('customers.destroy', $customer->Customer_ID) }}" method="POST" class="inline">
+
+                                <!-- Archive Button (Soft Delete) -->
+                                <form action="{{ route('customers.destroy', $customer->Customer_ID) }}" method="POST"
+                                      onsubmit="return confirm('Are you sure you want to archive this customer? You can restore it later from the archive.')">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="submit" class="bg-red-600 text-white p-2 rounded hover:bg-red-700" onclick="return confirm('Are you sure?')" title="Delete">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    <button type="submit"
+                                            class="text-orange-600 hover:text-orange-700 transition transform hover:scale-110"
+                                            title="Archive">
+                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m8.25 3v6.75m0 0l-3-3m3 3l3-3M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
                                         </svg>
                                     </button>
                                 </form>
-                            </div>
-                        </td>
-                    </tr>
-                @endif
-            @endforeach
-        </tbody>
-    </table>
+                            </td>
+                        </tr>
+                    @endif
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+
 </div>
 @endsection

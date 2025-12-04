@@ -28,8 +28,10 @@
                 <tr>
                     <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Supplier</th>
                     <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Product</th>
+                    <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Price/Kg</th>
                     <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Qty (Units)</th>
                     <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Qty (Kilos)</th>
+                    <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Total Kg</th>
                     <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Supply Date</th>
                     <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Total Cost</th>
                     <th class="px-4 py-3 text-left text-sm font-semibold text-gray-700">Status</th>
@@ -40,13 +42,24 @@
             <tbody class="divide-y divide-gray-200">
 
                 @forelse($transactions as $t)
+                    @php
+                        // Calculate total kilos (units * unit_weight + kilos)
+                        $unitWeight = $t->product->unit_weight ?? 0;
+                        $totalKilos = $t->quantity_kilos + ($t->quantity_units * $unitWeight);
+                        
+                        // Recalculate total cost to ensure consistency
+                        $calculatedTotal = $totalKilos * $t->supplier_price;
+                    @endphp
+                    
                     <tr class="hover:bg-gray-50 transition">
                         <td class="px-4 py-3">{{ $t->supplier->Supplier_Name }}</td>
                         <td class="px-4 py-3">{{ $t->product->Product_Name }}</td>
+                        <td class="px-4 py-3 text-blue-700 font-semibold">₱{{ number_format($t->supplier_price, 2) }}</td>
                         <td class="px-4 py-3">{{ $t->quantity_units }}</td>
-                        <td class="px-4 py-3">{{ $t->quantity_kilos }}</td>
+                        <td class="px-4 py-3">{{ number_format($t->quantity_kilos, 2) }}</td>
+                        <td class="px-4 py-3 font-medium">{{ number_format($totalKilos, 2) }} kg</td>
                         <td class="px-4 py-3">{{ $t->supply_date }}</td>
-                        <td class="px-4 py-3 font-semibold">₱{{ number_format($t->total_cost, 2) }}</td>
+                        <td class="px-4 py-3 font-bold text-green-700">₱{{ number_format($calculatedTotal, 2) }}</td>
 
                         <!-- Status Badges -->
                         <td class="px-4 py-3">
@@ -111,7 +124,7 @@
 
                 @empty
                     <tr>
-                        <td colspan="8" class="text-center py-6 text-gray-500 italic">
+                        <td colspan="10" class="text-center py-6 text-gray-500 italic">
                             No transactions found.
                         </td>
                     </tr>

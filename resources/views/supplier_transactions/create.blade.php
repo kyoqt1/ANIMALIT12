@@ -117,6 +117,8 @@ supplierSelect.addEventListener('change', function() {
 productSelect.addEventListener('change', function(){
     if(!this.value) {
         resetFields();
+    } else {
+        calculateTotal();
     }
 });
 
@@ -129,14 +131,20 @@ function calculateTotal(){
     const price = parseFloat(supplierPrice.value) || 0;
     const units = parseFloat(quantityUnits.value) || 0;
     const kilos = parseFloat(quantityKilos.value) || 0;
-    
-    // Total = (units + kilos) × price
-    const total = (units + kilos) * price;
-    
-    totalCostDisplay.value = '₱' + total.toLocaleString('en-PH', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-    });
+
+    const supplierId = supplierSelect.value;
+    const productId = productSelect.value;
+
+    let unitWeight = 0;
+    if (supplierId && productId && productsBySupplier[supplierId]) {
+        const selectedProduct = productsBySupplier[supplierId].find(p => p.Product_ID == productId);
+        if (selectedProduct) unitWeight = parseFloat(selectedProduct.unit_weight) || 0;
+    }
+
+    const totalKilos = kilos + (units * unitWeight);
+    const total = totalKilos * price;
+
+    totalCostDisplay.value = '₱' + total.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     totalCostHidden.value = total.toFixed(2);
 }
 
@@ -148,11 +156,23 @@ function resetFields() {
     totalCostHidden.value = '0';
 }
 
-// Show confirmation when selecting "Completed" status
+// Confirmation for "Completed"
 statusSelect.addEventListener('change', function() {
     if(this.value === 'completed') {
-        const totalQty = (parseFloat(quantityUnits.value) || 0) + (parseFloat(quantityKilos.value) || 0);
-        if(totalQty > 0 && productSelect.value) {
+        const supplierId = supplierSelect.value;
+        const productId = productSelect.value;
+
+        if (!productId) return;
+
+        let unitWeight = 0;
+        if (supplierId && productId && productsBySupplier[supplierId]) {
+            const selectedProduct = productsBySupplier[supplierId].find(p => p.Product_ID == productId);
+            if (selectedProduct) unitWeight = parseFloat(selectedProduct.unit_weight) || 0;
+        }
+
+        const totalQty = parseFloat(quantityKilos.value || 0) + (parseFloat(quantityUnits.value || 0) * unitWeight);
+
+        if(totalQty > 0) {
             const productName = productSelect.options[productSelect.selectedIndex].text;
             const confirmation = confirm(
                 `Stock will be automatically updated:\n\n` +
@@ -162,7 +182,7 @@ statusSelect.addEventListener('change', function() {
                 `You will be redirected to the transaction list.\n` +
                 `Continue?`
             );
-            
+
             if (!confirmation) {
                 this.value = 'pending';
             }
